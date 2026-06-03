@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MLB Sabermetrics Dashboard</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Arial, sans-serif; background: #0a1628; color: #e0e8f0; min-height: 100vh; padding: 20px; }
+h1 { font-size: 22px; font-weight: 500; color: #7eb8f7; margin-bottom: 4px; }
+.subtitle { font-size: 13px; color: #6b8aaa; margin-bottom: 16px; }
+.loader { text-align: center; padding: 40px; color: #6b8aaa; font-size: 14px; }
+.spinner { width: 32px; height: 32px; border: 3px solid #1e3a5f; border-top-color: #378add; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tabs-nav { display: flex; gap: 8px; margin-bottom: 20px; }
+.tab-btn { font-size: 13px; padding: 7px 18px; border: 0.5px solid #1e3a5f; border-radius: 20px; background: transparent; color: #6b8aaa; cursor: pointer; transition: all 0.2s; }
+.tab-btn.active { background: #185fa5; border-color: #378add; color: #b5d4f4; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+.game-card { background: #111f35; border: 0.5px solid #1e3a5f; border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+.game-header { background: #0d1a2e; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 0.5px solid #1e3a5f; }
+.teams { font-size: 15px; font-weight: 500; color: #e0e8f0; }
+.game-time { font-size: 11px; color: #6b8aaa; margin-top: 3px; }
+.score { font-size: 20px; font-weight: 700; color: #7eb8f7; letter-spacing: 2px; }
+.final-badge { font-size: 11px; background: #0f3a2a; color: #5dcaa5; padding: 3px 10px; border-radius: 20px; }
+.game-body { padding: 16px 18px; }
+.section-lbl { font-size: 11px; color: #6b8aaa; text-transform: uppercase; letter-spacing: 1px; margin: 14px 0 8px; }
+.section-lbl:first-child { margin-top: 0; }
+table { width: 100%; font-size: 13px; border-collapse: collapse; }
+th { text-align: left; padding: 6px 8px; color: #6b8aaa; font-weight: 400; border-bottom: 0.5px solid #1e3a5f; font-size: 12px; }
+th.num, td.num { text-align: center; }
+td { padding: 7px 8px; border-bottom: 0.5px solid #0d1a2e; color: #c8d8e8; }
+td.name { font-weight: 500; color: #e0e8f0; max-width: 160px; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #0d1a2e; }
+.hi { color: #7eb8f7; font-weight: 500; }
+.divider { height: 0.5px; background: #1e3a5f; margin: 14px 0; }
+.team-lbl { font-size: 11px; color: #378add; margin: 10px 0 6px; }
+.pitcher-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 0.5px solid #0d1a2e; }
+.pitcher-row:last-child { border-bottom: none; }
+.pname { font-size: 13px; font-weight: 500; color: #e0e8f0; }
+.pstats { display: flex; gap: 14px; }
+.ps { text-align: center; min-width: 36px; }
+.ps-val { font-size: 13px; font-weight: 500; color: #7eb8f7; }
+.ps-lbl { font-size: 10px; color: #6b8aaa; }
+.summary-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.chip { background: #0d1a2e; border: 0.5px solid #1e3a5f; border-radius: 8px; padding: 8px 14px; }
+.chip .val { font-size: 18px; font-weight: 500; color: #7eb8f7; }
+.chip .lbl { font-size: 11px; color: #6b8aaa; margin-top: 2px; }
+.refresh-btn { background: transparent; border: 0.5px solid #1e3a5f; color: #6b8aaa; padding: 6px 14px; border-radius: 20px; font-size: 12px; cursor: pointer; }
+.refresh-btn:hover { border-color: #378add; color: #7eb8f7; }
+.date-pill { font-size: 12px; color: #378add; background: #0d1a2e; display: inline-block; padding: 4px 12px; border-radius: 20px; border: 0.5px solid #1e3a5f; margin-bottom: 18px; }
+.error-msg { color: #e24b4a; text-align: center; padding: 30px; font-size: 13px; }
+.no-games { color: #6b8aaa; text-align: center; padding: 40px; font-size: 14px; }
+
+/* PREDICTION STYLES */
+.pred-card { background: #111f35; border: 0.5px solid #1e3a5f; border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+.pred-header { background: #0d1a2e; padding: 14px 18px; border-bottom: 0.5px solid #1e3a5f; }
+.pred-teams { font-size: 15px; font-weight: 500; color: #e0e8f0; }
+.pred-time { font-size: 11px; color: #6b8aaa; margin-top: 3px; }
+.pred-body { padding: 16px 18px; }
+.win-prob-row { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.team-prob { flex: 1; }
+.team-prob-name { font-size: 12px; color: #6b8aaa; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prob-bar-wrap { height: 8px; background: #1e3a5f; border-radius: 4px; overflow: hidden; }
+.prob-bar { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+.prob-away { background: #378add; }
+.prob-home { background: #1d9e75; }
+.prob-pct { font-size: 18px; font-weight: 500; margin-top: 4px; }
+.prob-pct.away { color: #7eb8f7; }
+.prob-pct.home { color: #5dcaa5; }
+.vs-divider { font-size: 12px; color: #6b8aaa; padding-top: 16px; }
+.pred-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pred-metric { background: #0d1a2e; border: 0.5px solid #1e3a5f; border-radius: 8px; padding: 10px 12px; }
+.pred-metric .label { font-size: 11px; color: #6b8aaa; margin-bottom: 4px; }
+.pred-metric .value { font-size: 16px; font-weight: 500; color: #7eb8f7; }
+.pred-metric .sub { font-size: 11px; color: #6b8aaa; margin-top: 2px; }
+.confidence { display: inline-block; font-size: 11px; padding: 2px 10px; border-radius: 20px; margin-top: 10px; }
+.conf-high { background: #0f3a2a; color: #5dcaa5; }
+.conf-med { background: #2a1f0a; color: #ef9f27; }
+.conf-low { background: #2a0f0f; color: #e24b4a; }
+.starter-box { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.starter { flex: 1; background: #0d1a2e; border: 0.5px solid #1e3a5f; border-radius: 8px; padding: 10px 12px; }
+.starter-role { font-size: 10px; color: #6b8aaa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+.starter-name { font-size: 13px; font-weight: 500; color: #e0e8f0; margin-bottom: 6px; }
+.starter-stats { display: flex; gap: 10px; }
+.sstat { text-align: center; }
+.sstat-val { font-size: 13px; font-weight: 500; color: #7eb8f7; }
+.sstat-lbl { font-size: 10px; color: #6b8aaa; }
+.top-batter { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 0.5px solid #0d1a2e; }
+.top-batter:last-child { border-bottom: none; }
+.tb-name { font-size: 13px; font-weight: 500; color: #e0e8f0; }
+.tb-team { font-size: 11px; color: #378add; }
+.tb-stats { display: flex; gap: 12px; }
+.tb-stat { text-align: center; }
+.tb-val { font-size: 13px; font-weight: 500; color: #7eb8f7; }
+.tb-lbl { font-size: 10px; color: #6b8aaa; }
+</style>
+</head>
+<body>
+
+<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+  <h1>⚾ MLB Sabermetrics</h1>
+  <button class="refresh-btn" onclick="init()">↻ Actualizar</button>
+</div>
+<div class="subtitle">Resultados del día anterior · Predicciones de hoy</div>
+<div id="date-info" class="date-pill">Cargando...</div>
+
+<div class="tabs-nav">
+  <button class="tab-btn active" onclick="switchTab('predictions')">🔮 Predicciones de hoy</button>
+  <button class="tab-btn" onclick="switchTab('results')">📊 Resultados de ayer</button>
+</div>
+
+<div id="tab-predictions" class="tab-content active">
+  <div class="loader"><div class="spinner"></div>Calculando predicciones...</div>
+</div>
+<div id="tab-results" class="tab-content">
+  <div class="loader"><div class="spinner"></div>Cargando resultados...</div>
+</div>
+
+<script>
+const BASE = 'https://statsapi.mlb.com/api/v1';
+
+function fmtDateES(d) {
+  const days = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const months = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+function apiDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function today() { return new Date(); }
+function yesterday() { const d = new Date(); d.setDate(d.getDate()-1); return d; }
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0 && tab==='predictions') || (i===1 && tab==='results')));
+  document.getElementById('tab-predictions').classList.toggle('active', tab==='predictions');
+  document.getElementById('tab-results').classList.toggle('active', tab==='results');
+}
+
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+async function init() {
+  const tod = today();
+  const yest = yesterday();
+  document.getElementById('date-info').textContent = `📅 Hoy: ${fmtDateES(tod)} · Ayer: ${fmtDateES(yest)}`;
+  document.getElementById('tab-predictions').innerHTML = '<div class="loader"><div class="spinner"></div>Cargando juegos de hoy...</div>';
+  document.getElementById('tab-results').innerHTML = '<div class="loader"><div class="spinner"></div>Cargando resultados de ayer...</div>';
+  await Promise.all([loadPredictions(tod), loadResults(yest)]);
+}
+
+// ─── RESULTS ───────────────────────────────────────────────────────────────
+async function loadResults(yest) {
+  const el = document.getElementById('tab-results');
+  try {
+    const data = await fetchJSON(`${BASE}/schedule?sportId=1&date=${apiDate(yest)}&hydrate=linescore`);
+    if (!data.dates?.length || !data.dates[0].games.length) {
+      el.innerHTML = '<div class="no-games">No hubo juegos de MLB ayer.</div>'; return;
+    }
+    const games = data.dates[0].games;
+    const fin = games.filter(g => g.status.statusCode==='F').length;
+    el.innerHTML = `<div class="summary-bar">
+      <div class="chip"><div class="val">${games.length}</div><div class="lbl">Juegos</div></div>
+      <div class="chip"><div class="val">${fin}</div><div class="lbl">Finalizados</div></div>
+    </div><div id="results-grid"></div>`;
+    for (const g of games) await renderResult(g);
+  } catch(e) {
+    el.innerHTML = `<div class="error-msg">Error al cargar resultados.<br><small>${e.message}</small></div>`;
+  }
+}
+
+async function renderResult(game) {
+  const grid = document.getElementById('results-grid');
+  if (!grid) return;
+  const away = game.teams.away, home = game.teams.home;
+  const fin = game.status.statusCode === 'F';
+  const card = document.createElement('div');
+  card.className = 'game-card';
+  card.innerHTML = `
+    <div class="game-header">
+      <div>
+        <div class="teams">${away.team.name} <span style="color:#6b8aaa">vs</span> ${home.team.name}</div>
+        <div class="game-time">${away.team.name} visitante · ${home.team.name} local</div>
+      </div>
+      <div style="text-align:right">
+        <div class="score">${away.score??'-'} - ${home.score??'-'}</div>
+        ${fin ? '<div class="final-badge">✓ Final</div>' : `<div style="font-size:11px;color:#6b8aaa">${game.status.detailedState}</div>`}
+      </div>
+    </div>
+    <div class="game-body"><div class="loader" style="padding:16px"><div class="spinner" style="width:22px;height:22px"></div></div></div>`;
+  grid.appendChild(card);
+  try {
+    const box = await fetchJSON(`${BASE}/game/${game.gamePk}/boxscore`);
+    renderBoxscore(card.querySelector('.game-body'), box, away, home);
+  } catch(e) {
+    card.querySelector('.game-body').innerHTML = '<div style="color:#6b8aaa;font-size:13px;text-align:center;padding:12px">Sin estadísticas disponibles.</div>';
+  }
+}
+
+function renderBoxscore(body, box, away, home) {
+  const ab = getTopBatters(box.teams.away.batters, box.teams.away.players);
+  const hb = getTopBatters(box.teams.home.batters, box.teams.home.players);
+  const ap = getPitchers(box.teams.away.pitchers, box.teams.away.players);
+  const hp = getPitchers(box.teams.home.pitchers, box.teams.home.players);
+  body.innerHTML = `
+    <div class="section-lbl">🏏 Bateadores destacados</div>
+    ${batterTable(ab, away.team.name)}${batterTable(hb, home.team.name)}
+    <div class="divider"></div>
+    <div class="section-lbl">⚾ Pitchers</div>
+    ${pitcherSection(ap, away.team.name)}${pitcherSection(hp, home.team.name)}`;
+}
+
+function getTopBatters(ids, players) {
+  return ids.map(id => {
+    const p = players['ID'+id]; if (!p) return null;
+    const s = p.stats?.batting || {};
+    return { name: p.person.fullName, h:s.hits??0, hr:s.homeRuns??0, rbi:s.rbi??0, tb:s.totalBases??0, ab:s.atBats??0 };
+  }).filter(p => p && p.ab > 0).sort((a,b) => (b.h+b.hr+b.rbi)-(a.h+a.hr+a.rbi)).slice(0,5);
+}
+
+function getPitchers(ids, players) {
+  return ids.map(id => {
+    const p = players['ID'+id]; if (!p) return null;
+    const s = p.stats?.pitching || {};
+    const ip = parseFloat(s.inningsPitched||0);
+    const whip = ip > 0 ? (((s.baseOnBalls||0)+(s.hits||0))/ip).toFixed(2) : '-';
+    return { name: p.person.fullName, ip: s.inningsPitched??'0.0', k:s.strikeOuts??0, era:s.era??'-', whip };
+  }).filter(p => p && parseFloat(p.ip) > 0);
+}
+
+function batterTable(batters, teamName) {
+  if (!batters.length) return '';
+  return `<div class="team-lbl">${teamName}</div>
+  <table><thead><tr><th>Jugador</th><th class="num">H</th><th class="num">HR</th><th class="num">RBI</th><th class="num">TB</th></tr></thead>
+  <tbody>${batters.map(b=>`<tr>
+    <td class="name">${b.name}</td>
+    <td class="num ${b.h>0?'hi':''}">${b.h}</td>
+    <td class="num ${b.hr>0?'hi':''}">${b.hr}</td>
+    <td class="num ${b.rbi>0?'hi':''}">${b.rbi}</td>
+    <td class="num ${b.tb>1?'hi':''}">${b.tb}</td>
+  </tr>`).join('')}</tbody></table>`;
+}
+
+function pitcherSection(pitchers, teamName) {
+  if (!pitchers.length) return '';
+  return `<div class="team-lbl">${teamName}</div>
+  ${pitchers.map(p=>`<div class="pitcher-row">
+    <div class="pname">${p.name}</div>
+    <div class="pstats">
+      <div class="ps"><div class="ps-val">${p.ip}</div><div class="ps-lbl">IP</div></div>
+      <div class="ps"><div class="ps-val">${p.k}</div><div class="ps-lbl">K</div></div>
+      <div class="ps"><div class="ps-val">${p.era}</div><div class="ps-lbl">ERA</div></div>
+      <div class="ps"><div class="ps-val">${p.whip}</div><div class="ps-lbl">WHIP</div></div>
+    </div>
+  </div>`).join('')}`;
+}
+
+// ─── PREDICTIONS ────────────────────────────────────────────────────────────
+const allPredictions = [];
+
+async function loadPredictions(tod) {
+  const el = document.getElementById('tab-predictions');
+  allPredictions.length = 0;
+  try {
+    const data = await fetchJSON(`${BASE}/schedule?sportId=1&date=${apiDate(tod)}&hydrate=probablePitcher`);
+    if (!data.dates?.length || !data.dates[0].games.length) {
+      el.innerHTML = '<div class="no-games">No hay juegos programados para hoy.</div>'; return;
+    }
+    const games = data.dates[0].games;
+    el.innerHTML = `
+      <div class="summary-bar">
+        <div class="chip"><div class="val">${games.length}</div><div class="lbl">Juegos hoy</div></div>
+        <div class="chip"><div class="val">${games.filter(g=>g.teams.away.probablePitcher||g.teams.home.probablePitcher).length}</div><div class="lbl">Con pitcher confirmado</div></div>
+      </div>
+      <div id="top3-picks"><div class="loader" style="padding:16px"><div class="spinner" style="width:22px;height:22px"></div>Calculando picks del día...</div></div>
+      <div id="pred-grid"></div>`;
+
+    for (const g of games) await renderPrediction(g);
+    renderTop3Picks();
+  } catch(e) {
+    el.innerHTML = `<div class="error-msg">Error al cargar predicciones.<br><small>${e.message}</small></div>`;
+  }
+}
+
+function renderTop3Picks() {
+  const el = document.getElementById('top3-picks');
+  if (!el) return;
+
+  // Score: winPct weight + confidence bonus + both pitchers bonus
+  const scored = allPredictions.map(p => {
+    const confBonus = p.confidence === 'alta' ? 10 : p.confidence === 'media' ? 4 : 0;
+    const pitcherBonus = p.hasBothPitchers ? 5 : 0;
+    return { ...p, score: p.winPct + confBonus + pitcherBonus };
+  }).sort((a,b) => b.score - a.score).slice(0, 3);
+
+  if (!scored.length) { el.innerHTML = ''; return; }
+
+  const medals = ['🥇','🥈','🥉'];
+  const colors = ['#ef9f27','#b4b2a9','#ba7517'];
+  const bgColors = ['#2a1f0a','#1a1f28','#1f1500'];
+
+  el.innerHTML = `
+    <div style="background:linear-gradient(135deg,#0d1a2e,#111f35); border:1px solid #ef9f27; border-radius:12px; padding:16px 18px; margin-bottom:20px;">
+      <div style="font-size:12px; color:#ef9f27; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:14px; font-weight:500;">⚡ Top 3 picks del día · Mayor probabilidad</div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${scored.map((p,i) => `
+          <div style="background:${bgColors[i]}; border:0.5px solid ${colors[i]}40; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:22px;">${medals[i]}</span>
+              <div>
+                <div style="font-size:13px; color:#8a9ab5; margin-bottom:2px;">${p.matchup}</div>
+                <div style="font-size:15px; font-weight:500; color:#e0e8f0;">🏆 ${p.favTeam}</div>
+                <div style="font-size:11px; color:#6b8aaa; margin-top:2px;">
+                  ${p.topHits ? `🎯 <span style="color:#5dcaa5">${p.topHits.name}</span> · ${p.topHits.hitProb}% prob. hit` : ''}
+                </div>
+                <div style="font-size:11px; color:#6b8aaa; margin-top:3px;">
+                  ${p.topTB ? `🔥 <span style="color:#ef9f27">${p.topTB.name}</span> · ~${(parseFloat(p.topTB.tbPerAB)*4).toFixed(1)} bases esperadas hoy` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex; gap:14px; text-align:center;">
+              <div>
+                <div style="font-size:20px; font-weight:500; color:${colors[i]}">${p.winPct}%</div>
+                <div style="font-size:10px; color:#6b8aaa;">prob. victoria</div>
+              </div>
+              <div>
+                <div style="font-size:20px; font-weight:500; color:#7eb8f7">${p.totalRuns}</div>
+                <div style="font-size:10px; color:#6b8aaa;">carreras tot.</div>
+              </div>
+              <div>
+                <span style="font-size:11px; padding:3px 10px; border-radius:20px; ${p.confidence==='alta'?'background:#0f3a2a;color:#5dcaa5':p.confidence==='media'?'background:#2a1f0a;color:#ef9f27':'background:#2a0f0f;color:#e24b4a'}">
+                  ${p.confidence}
+                </span>
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div style="font-size:10px; color:#4a5a6a; margin-top:12px; text-align:right;">Basado en OPS, ERA, WHIP y ventaja de local · Temporada 2026</div>
+    </div>`;
+}
+
+async function renderPrediction(game) {
+  const grid = document.getElementById('pred-grid');
+  if (!grid) return;
+  const away = game.teams.away, home = game.teams.home;
+  const awayPitcher = away.probablePitcher;
+  const homePitcher = home.probablePitcher;
+
+  const card = document.createElement('div');
+  card.className = 'pred-card';
+  card.innerHTML = `
+    <div class="pred-header">
+      <div class="pred-teams">${away.team.name} <span style="color:#6b8aaa">vs</span> ${home.team.name}</div>
+      <div class="pred-time">Visitante: ${away.team.name} · Local: ${home.team.name}</div>
+    </div>
+    <div class="pred-body"><div class="loader" style="padding:16px"><div class="spinner" style="width:22px;height:22px"></div></div></div>`;
+  grid.appendChild(card);
+
+  try {
+    const [awayStats, homeStats, awayPStats, homePStats] = await Promise.all([
+      fetchTeamStats(away.team.id),
+      fetchTeamStats(home.team.id),
+      awayPitcher ? fetchPitcherStats(awayPitcher.id) : Promise.resolve(null),
+      homePitcher ? fetchPitcherStats(homePitcher.id) : Promise.resolve(null),
+    ]);
+
+    const pred = calcPrediction(awayStats, homeStats, awayPStats, homePStats, awayPitcher, homePitcher);
+    const topBatters = await fetchTopBatters(away.team.id, home.team.id);
+
+    // Store for top3 picks
+    const winPct = Math.max(pred.awayWinPct, pred.homeWinPct);
+    const favTeam = pred.homeWinPct >= pred.awayWinPct ? home.team.name : away.team.name;
+    const favRuns = pred.homeWinPct >= pred.awayWinPct ? pred.homeRuns : pred.awayRuns;
+    allPredictions.push({
+      matchup: `${away.team.name} vs ${home.team.name}`,
+      favTeam,
+      favRuns,
+      winPct,
+      confidence: pred.confidence,
+      totalRuns: (parseFloat(pred.awayRuns)+parseFloat(pred.homeRuns)).toFixed(1),
+      topHits: topBatters.topHits,
+      topTB: topBatters.topTB,
+      hasBothPitchers: !!(awayPitcher && homePitcher)
+    });
+
+    renderPredCard(card.querySelector('.pred-body'), pred, away, home, awayPitcher, homePitcher, awayPStats, homePStats, topBatters.top, topBatters.topTB, topBatters.topHits);
+  } catch(e) {
+    card.querySelector('.pred-body').innerHTML = '<div style="color:#6b8aaa;font-size:13px;text-align:center;padding:12px">Sin datos suficientes para predicción.</div>';
+  }
+}
+
+async function fetchTeamStats(teamId) {
+  try {
+    const data = await fetchJSON(`${BASE}/teams/${teamId}/stats?stats=season&group=hitting&season=2026`);
+    const s = data.stats?.[0]?.splits?.[0]?.stat || {};
+    return {
+      avg: parseFloat(s.avg||'.250'),
+      ops: parseFloat(s.ops||'.700'),
+      runsPerGame: parseFloat(s.runs||0) / Math.max(parseFloat(s.gamesPlayed||1), 1),
+      homeRuns: parseInt(s.homeRuns||0),
+      gamesPlayed: parseInt(s.gamesPlayed||1)
+    };
+  } catch(e) { return { avg: 0.250, ops: 0.700, runsPerGame: 4.2, homeRuns: 0, gamesPlayed: 1 }; }
+}
+
+async function fetchPitcherStats(pitcherId) {
+  try {
+    const data = await fetchJSON(`${BASE}/people/${pitcherId}/stats?stats=season&group=pitching&season=2026`);
+    const s = data.stats?.[0]?.splits?.[0]?.stat || {};
+    return {
+      era: parseFloat(s.era||4.50),
+      whip: parseFloat(s.whip||1.30),
+      strikeOuts: parseInt(s.strikeOuts||0),
+      inningsPitched: parseFloat(s.inningsPitched||0),
+      wins: parseInt(s.wins||0),
+      losses: parseInt(s.losses||0)
+    };
+  } catch(e) { return { era: 4.50, whip: 1.30, strikeOuts: 0, inningsPitched: 0, wins: 0, losses: 0 }; }
+}
+
+async function fetchTopBatters(awayTeamId, homeTeamId) {
+  try {
+    const [awayR, homeR] = await Promise.all([
+      fetchJSON(`${BASE}/teams/${awayTeamId}/roster?rosterType=active`),
+      fetchJSON(`${BASE}/teams/${homeTeamId}/roster?rosterType=active`)
+    ]);
+    const awayIds = (awayR.roster||[]).filter(p=>p.position.type==='Hitter').slice(0,5).map(p=>p.person.id);
+    const homeIds = (homeR.roster||[]).filter(p=>p.position.type==='Hitter').slice(0,5).map(p=>p.person.id);
+    const allIds = [...awayIds, ...homeIds].slice(0,8);
+    const batters = await Promise.all(allIds.map(id => fetchBatterStats(id, awayTeamId, homeTeamId, awayR.roster, homeR.roster)));
+    const valid = batters.filter(Boolean);
+    // Top general por OPS
+    const top = valid.sort((a,b) => b.ops - a.ops).slice(0,4);
+    // Top TB (mayor promedio de bases totales por at-bat)
+    const topTB = [...valid].sort((a,b) => (b.tb/Math.max(b.ab,1)) - (a.tb/Math.max(a.ab,1)))[0] || null;
+    // Top hits (mayor AVG)
+    const topHits = [...valid].sort((a,b) => parseFloat(b.avg) - parseFloat(a.avg))[0] || null;
+    return { top, topTB, topHits };
+  } catch(e) { return { top: [], topTB: null, topHits: null }; }
+}
+
+async function fetchBatterStats(playerId, awayTeamId, homeTeamId, awayRoster, homeRoster) {
+  try {
+    const data = await fetchJSON(`${BASE}/people/${playerId}/stats?stats=season&group=hitting&season=2026`);
+    const s = data.stats?.[0]?.splits?.[0]?.stat || {};
+    const pInfo = await fetchJSON(`${BASE}/people/${playerId}`);
+    const name = pInfo.people?.[0]?.fullName || 'Jugador';
+    const isAway = awayRoster.some(p=>p.person.id===playerId);
+    const teamId = isAway ? awayTeamId : homeTeamId;
+    return {
+      id: playerId,
+      name,
+      teamId,
+      avg: s.avg || '.000',
+      ops: parseFloat(s.ops||0),
+      hits: parseInt(s.hits||0),
+      hr: parseInt(s.homeRuns||0),
+      tb: parseInt(s.totalBases||0),
+      ab: parseInt(s.atBats||1),
+      hitProb: Math.min(95, Math.round(parseFloat(s.avg||0) * 350)),
+      tbPerAB: parseInt(s.atBats||0) > 0 ? (parseInt(s.totalBases||0) / parseInt(s.atBats||1)).toFixed(2) : '0.00',
+      slg: s.slg || '.000'
+    };
+  } catch(e) { return null; }
+}
+
+function calcPrediction(awayStats, homeStats, awayPStats, homePStats, awayPitcher, homePitcher) {
+  // Factor ofensivo del equipo
+  const awayOff = (awayStats.ops / 0.750) * (awayStats.runsPerGame / 4.5);
+  const homeOff = (homeStats.ops / 0.750) * (homeStats.runsPerGame / 4.5) * 1.05; // ventaja de local
+
+  // Factor del pitcher rival (mientras mejor el pitcher, menos carreras)
+  const awayPFactor = awayPStats ? Math.max(0.5, 1 - (awayPStats.era - 4.0) * 0.08) : 1.0;
+  const homePFactor = homePStats ? Math.max(0.5, 1 - (homePStats.era - 4.0) * 0.08) : 1.0;
+
+  // Carreras esperadas: ofensiva del equipo bateador vs pitcher rival
+  const awayRuns = Math.max(1.0, (awayStats.runsPerGame * homePFactor * 0.9)).toFixed(1);
+  const homeRuns = Math.max(1.0, (homeStats.runsPerGame * awayPFactor * 0.95)).toFixed(1);
+
+  // Probabilidad de victoria basada en run differential esperado
+  const diff = parseFloat(homeRuns) - parseFloat(awayRuns);
+  let homeWinPct = 50 + (diff * 8);
+  homeWinPct = Math.min(82, Math.max(18, homeWinPct));
+  const awayWinPct = 100 - homeWinPct;
+
+  // Total de bases esperadas
+  const totalBases = Math.round((awayStats.ops + homeStats.ops) * 18);
+
+  // Confianza
+  const hasBothPitchers = awayPitcher && homePitcher;
+  const confidence = hasBothPitchers ? 'alta' : awayPitcher || homePitcher ? 'media' : 'baja';
+
+  return {
+    awayWinPct: Math.round(awayWinPct),
+    homeWinPct: Math.round(homeWinPct),
+    awayRuns,
+    homeRuns,
+    totalBases,
+    confidence
+  };
+}
+
+function renderPredCard(body, pred, away, home, awayPitcher, homePitcher, awayPStats, homePStats, topBatters, topTB, topHits) {
+  const confClass = pred.confidence === 'alta' ? 'conf-high' : pred.confidence === 'media' ? 'conf-med' : 'conf-low';
+  const winner = pred.homeWinPct > pred.awayWinPct ? home.team.name : away.team.name;
+
+  const spotlightSection = (topTB || topHits) ? `
+    <div class="section-lbl">⭐ Jugadores clave del partido</div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:4px;">
+      ${topTB ? `<div style="background:#0d1a2e; border:0.5px solid #1e3a5f; border-radius:8px; padding:10px 12px;">
+        <div style="font-size:10px; color:#ef9f27; text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">🔥 Mayor TB esperadas</div>
+        <div style="font-size:13px; font-weight:500; color:#e0e8f0; margin-bottom:6px;">${topTB.name}</div>
+        <div style="font-size:11px; color:#378add; margin-bottom:6px;">${topTB.teamId === away.team.id ? away.team.name : home.team.name}</div>
+        <div style="display:flex; gap:12px;">
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#ef9f27">${topTB.tb}</div><div style="font-size:10px;color:#6b8aaa">TB total</div></div>
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#7eb8f7">${topTB.tbPerAB}</div><div style="font-size:10px;color:#6b8aaa">TB/AB</div></div>
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#7eb8f7">${topTB.slg}</div><div style="font-size:10px;color:#6b8aaa">SLG</div></div>
+        </div>
+      </div>` : ''}
+      ${topHits ? `<div style="background:#0d1a2e; border:0.5px solid #1e3a5f; border-radius:8px; padding:10px 12px;">
+        <div style="font-size:10px; color:#5dcaa5; text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">🎯 Mayor prob. de hit</div>
+        <div style="font-size:13px; font-weight:500; color:#e0e8f0; margin-bottom:6px;">${topHits.name}</div>
+        <div style="font-size:11px; color:#378add; margin-bottom:6px;">${topHits.teamId === away.team.id ? away.team.name : home.team.name}</div>
+        <div style="display:flex; gap:12px;">
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#5dcaa5">${topHits.hitProb}%</div><div style="font-size:10px;color:#6b8aaa">prob hit</div></div>
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#7eb8f7">${topHits.avg}</div><div style="font-size:10px;color:#6b8aaa">AVG</div></div>
+          <div style="text-align:center"><div style="font-size:14px;font-weight:500;color:#7eb8f7">${topHits.hits}</div><div style="font-size:10px;color:#6b8aaa">hits</div></div>
+        </div>
+      </div>` : ''}
+    </div>` : '';
+
+  body.innerHTML = `
+    <div class="section-lbl">📊 Probabilidad de victoria</div>
+    <div class="win-prob-row">
+      <div class="team-prob">
+        <div class="team-prob-name">${away.team.name}</div>
+        <div class="prob-bar-wrap"><div class="prob-bar prob-away" style="width:${pred.awayWinPct}%"></div></div>
+        <div class="prob-pct away">${pred.awayWinPct}%</div>
+      </div>
+      <div class="vs-divider">vs</div>
+      <div class="team-prob">
+        <div class="team-prob-name">${home.team.name}</div>
+        <div class="prob-bar-wrap"><div class="prob-bar prob-home" style="width:${pred.homeWinPct}%"></div></div>
+        <div class="prob-pct home">${pred.homeWinPct}%</div>
+      </div>
+    </div>
+    <div style="font-size:12px; color:#5dcaa5; margin-bottom:14px;">🏆 Favorito: <strong>${winner}</strong>
+      <span class="confidence ${confClass}">Confianza: ${pred.confidence}</span>
+    </div>
+
+    <div class="section-lbl">🎯 Métricas esperadas</div>
+    <div class="pred-grid">
+      <div class="pred-metric"><div class="label">Carreras ${away.team.name}</div><div class="value">${pred.awayRuns}</div><div class="sub">estimado</div></div>
+      <div class="pred-metric"><div class="label">Carreras ${home.team.name}</div><div class="value">${pred.homeRuns}</div><div class="sub">estimado</div></div>
+      <div class="pred-metric"><div class="label">Total de bases</div><div class="value">${pred.totalBases}</div><div class="sub">ambos equipos</div></div>
+      <div class="pred-metric"><div class="label">Total carreras</div><div class="value">${(parseFloat(pred.awayRuns)+parseFloat(pred.homeRuns)).toFixed(1)}</div><div class="sub">over/under ref</div></div>
+    </div>
+
+    <div class="section-lbl">⚾ Pitchers abridores</div>
+    <div class="starter-box">
+      ${renderStarter(awayPitcher, awayPStats, away.team.name)}
+      ${renderStarter(homePitcher, homePStats, home.team.name)}
+    </div>
+
+    ${topBatters.length ? `
+    <div class="section-lbl">🔥 Bateadores a seguir</div>
+    ${topBatters.map(b => `
+      <div class="top-batter">
+        <div><div class="tb-name">${b.name}</div><div class="tb-team">${b.teamId === away.team.id ? away.team.name : home.team.name}</div></div>
+        <div class="tb-stats">
+          <div class="tb-stat"><div class="tb-val">${b.avg}</div><div class="tb-lbl">AVG</div></div>
+          <div class="tb-stat"><div class="tb-val">${b.hr}</div><div class="tb-lbl">HR</div></div>
+          <div class="tb-stat"><div class="tb-val">${b.tb}</div><div class="tb-lbl">TB</div></div>
+          <div class="tb-stat"><div class="tb-val">${b.hitProb}%</div><div class="tb-lbl">prob hit</div></div>
+        </div>
+      </div>`).join('')}` : ''}
+    ${spotlightSection}`;
+}
+
+function renderStarter(pitcher, stats, teamName) {
+  if (!pitcher) return `<div class="starter"><div class="starter-role">${teamName}</div><div class="starter-name" style="color:#6b8aaa">Por confirmar</div></div>`;
+  return `<div class="starter">
+    <div class="starter-role">${teamName}</div>
+    <div class="starter-name">${pitcher.fullName||pitcher.name||'Pitcher'}</div>
+    ${stats ? `<div class="starter-stats">
+      <div class="sstat"><div class="sstat-val">${stats.era.toFixed(2)}</div><div class="sstat-lbl">ERA</div></div>
+      <div class="sstat"><div class="sstat-val">${stats.whip.toFixed(2)}</div><div class="sstat-lbl">WHIP</div></div>
+      <div class="sstat"><div class="sstat-val">${stats.wins}-${stats.losses}</div><div class="sstat-lbl">W-L</div></div>
+      <div class="sstat"><div class="sstat-val">${stats.strikeOuts}</div><div class="sstat-lbl">K</div></div>
+    </div>` : '<div style="font-size:11px;color:#6b8aaa;margin-top:4px">Sin estadísticas</div>'}
+  </div>`;
+}
+
+init();
+</script>
+</body>
+</html>
